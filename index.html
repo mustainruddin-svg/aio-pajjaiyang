@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scanner AIO Pajjaiyang</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            text-align: center; 
+            margin: 0; 
+            padding: 20px; 
+            background-color: #f4f7f6; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            min-height: 100vh; 
+        }
+        .container { 
+            background-color: white; 
+            padding: 40px 30px; 
+            border-radius: 12px; 
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1); 
+            width: 100%; 
+            max-width: 550px; 
+            box-sizing: border-box;
+        }
+        h2 { color: #2c3e50; margin-bottom: 5px; font-size: 26px; }
+        .kampus-label {
+            display: inline-block;
+            background-color: #3498db;
+            color: white;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            letter-spacing: 1px;
+        }
+        p { color: #7f8c8d; margin-bottom: 25px; font-size: 16px; line-height: 1.5; }
+        
+        #pinScreen { display: block; }
+        input[type="number"] { 
+            padding: 15px; 
+            font-size: 28px; 
+            width: 70%; 
+            text-align: center; 
+            border: 3px solid #3498db; 
+            border-radius: 8px; 
+            margin-bottom: 20px; 
+            letter-spacing: 8px;
+            font-weight: bold;
+        }
+        button { 
+            background-color: #27ae60; 
+            color: white; 
+            border: none; 
+            padding: 18px; 
+            font-size: 18px; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            font-weight: bold; 
+            width: 70%;
+            transition: 0.3s;
+        }
+        button:hover { background-color: #219a52; }
+        
+        #scannerScreen { display: none; }
+        
+        /* PENGATURAN KAMERA & EFEK FLIP (MIRROR) */
+        #reader { 
+            width: 100%; 
+            border-radius: 12px; 
+            overflow: hidden; 
+            margin-bottom: 20px; 
+            border: 4px solid #bdc3c7; 
+            transition: 0.3s;
+            background-color: #000;
+        }
+        /* Ini adalah sihir untuk membalik kamera secara horizontal */
+        #reader video {
+            transform: scaleX(-1) !important;
+            -webkit-transform: scaleX(-1) !important;
+        }
+        
+        .kamera-jeda {
+            border-color: #f39c12 !important;
+            opacity: 0.7;
+        }
+
+        iframe { display: none; }
+        .status { 
+            margin-top: 20px; 
+            font-size: 18px; 
+            color: white; 
+            background-color: #27ae60; 
+            padding: 15px; 
+            border-radius: 8px; 
+            font-weight: bold; 
+            opacity: 0; 
+            transition: 0.3s; 
+        }
+    </style>
+</head>
+<body onload="cekAkses()">
+
+    <div class="container">
+        <div id="pinScreen">
+            <h2>Gembok Keamanan</h2>
+            <div class="kampus-label">KAMPUS PAJJAIYANG</div>
+            <p>Sistem ini dilindungi. Masukkan PIN Petugas untuk mengaktifkan pemindai Lobi.</p>
+            <input type="number" id="pinInput" placeholder="****" autofocus>
+            <br>
+            <button onclick="verifikasiPin()">Buka Pemindai</button>
+            <p id="pesanError" style="color: #e74c3c; font-weight: bold; display: none; margin-top: 15px;">❌ PIN Salah!</p>
+        </div>
+
+        <div id="scannerScreen">
+            <h2>Presensi SIT Ar-Rahmah</h2>
+            <div class="kampus-label">SMPIT & SMAIT PAJJAIYANG</div>
+            <p>Silakan hadapkan QR Code ID Card Anda ke kamera komputer</p>
+            
+            <div id="reader"></div>
+
+            <form action="https://docs.google.com/forms/d/e/1FAIpQLSddlA3HJYKdr2GfcLc22inJZ40i9DKfzUDyDMaPQK39Q7Kf9w/formResponse" method="POST" target="hidden_iframe" id="presensiForm">
+                <input type="hidden" name="entry.87698692" id="qrInput">
+            </form>
+
+            <div class="status" id="statusPesan">✅ Presensi Berhasil!</div>
+        </div>
+    </div>
+
+    <iframe name="hidden_iframe" id="hidden_iframe"></iframe>
+
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+    <script>
+        const PIN_RAHASIA = "7788"; 
+        const DURASI_AKTIF = 12 * 60 * 60 * 1000; 
+
+        function ucapkanPesan(teks) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const ucapan = new SpeechSynthesisUtterance(teks);
+                ucapan.lang = 'id-ID'; 
+                ucapan.rate = 1.0; 
+                ucapan.pitch = 1.3; 
+                window.speechSynthesis.speak(ucapan);
+            }
+        }
+
+        function cekAkses() {
+            const waktuKadaluarsa = localStorage.getItem('aksesKameraAioPajjaiyang');
+            if (waktuKadaluarsa && Date.now() < parseInt(waktuKadaluarsa)) {
+                bukaKamera(); 
+            }
+        }
+
+        function verifikasiPin() {
+            const input = document.getElementById('pinInput').value;
+            if (input === PIN_RAHASIA) {
+                localStorage.setItem('aksesKameraAioPajjaiyang', Date.now() + DURASI_AKTIF);
+                bukaKamera();
+            } else {
+                document.getElementById('pesanError').style.display = 'block';
+                setTimeout(() => { document.getElementById('pesanError').style.display = 'none'; }, 3000);
+            }
+        }
+
+        function bukaKamera() {
+            document.getElementById('pinScreen').style.display = 'none';
+            document.getElementById('scannerScreen').style.display = 'block';
+            
+            // PENTING: Harus diklik sekali agar browser mengizinkan suara robot keluar
+            document.body.addEventListener('click', function initAudio() {
+                if ('speechSynthesis' in window) {
+                    let muteSpeech = new SpeechSynthesisUtterance("");
+                    window.speechSynthesis.speak(muteSpeech);
+                }
+                document.body.removeEventListener('click', initAudio);
+            }, { once: true });
+
+            mulaiScannerMurni();
+        }
+
+        const scanHistory = {}; 
+        const COOLDOWN_TIME = 10 * 60 * 1000; 
+        
+        let isMesinJeda = false; 
+        let html5QrCode;
+
+        function mulaiScannerMurni() {
+            html5QrCode = new Html5Qrcode("reader");
+            // Menggunakan "user" untuk memaksa kamera depan (webcam lobi)
+            const config = { fps: 15, qrbox: { width: 300, height: 300 } };
+
+            html5QrCode.start({ facingMode: "user" }, config, onScanSuccess)
+            .catch((err) => {
+                const status = document.getElementById('statusPesan');
+                status.innerHTML = '⚠️ Gagal mengakses WebCam. Pastikan izin kamera diberikan.';
+                status.style.backgroundColor = '#e74c3c'; 
+                status.style.opacity = '1';
+            });
+        }
+
+        function onScanSuccess(decodedText) {
+            if (isMesinJeda) return;
+
+            const currentTime = Date.now();
+            const status = document.getElementById('statusPesan');
+            const kotakKamera = document.getElementById('reader');
+
+            isMesinJeda = true;
+            kotakKamera.classList.add('kamera-jeda');
+
+            if (scanHistory[decodedText] && (currentTime - scanHistory[decodedText] < COOLDOWN_TIME)) {
+                ucapkanPesan('Tetoot! Maaf, Anda sudah presensi.');
+                
+                status.innerHTML = '⚠️ Anda sudah presensi. Tunggu 10 menit.';
+                status.style.backgroundColor = '#e67e22'; 
+                status.style.opacity = '1';
+            } else {
+                let waktuSekarang = new Date();
+                let jam = waktuSekarang.getHours();
+                let menit = waktuSekarang.getMinutes();
+
+                if (jam < 12) {
+                    let isTerlambat = false;
+                    if (jam > 7 || (jam === 7 && menit >= 17)) {
+                        isTerlambat = true;
+                    }
+
+                    if (isTerlambat) {
+                        ucapkanPesan('Maaf anda terlambat, tetap semangat yah');
+                        status.innerHTML = '✅ Datang (Terlambat)';
+                        status.style.backgroundColor = '#f39c12'; 
+                    } else {
+                        ucapkanPesan('Hore! Selamat, presensi datang berhasil!');
+                        status.innerHTML = '✅ Datang Berhasil!';
+                        status.style.backgroundColor = '#27ae60'; 
+                    }
+                } 
+                else {
+                    ucapkanPesan('Terima kasih, hati-hati di jalan.');
+                    status.innerHTML = '✅ Presensi Pulang Berhasil!';
+                    status.style.backgroundColor = '#2980b9'; 
+                }
+                
+                scanHistory[decodedText] = currentTime;
+                document.getElementById('qrInput').value = decodedText;
+                document.getElementById('presensiForm').submit();
+                status.style.opacity = '1';
+            }
+
+            setTimeout(() => {
+                status.style.opacity = '0'; 
+                kotakKamera.classList.remove('kamera-jeda'); 
+                isMesinJeda = false; 
+            }, 4000); 
+        }
+    </script>
+
+</body>
+</html>
